@@ -5,6 +5,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const historyList = document.getElementById('history-list');
     const clearHistoryBtn = document.getElementById('clear-history-btn');
 
+    const STORAGE_KEY = 'geofindr_search_history';
+    const MAX_ENTRIES = 20;
+    const THUMBNAIL_SIZE = 120; // px, longest side
+
+    // The old history format stored full-size images and filled up storage
+    localStorage.removeItem('oculus_search_history');
+
     // 1. Toggle panel OPEN/CLOSED when the sidebar button is clicked
     if (historyTabBtn && historyPanel) {
         historyTabBtn.addEventListener('click', (e) => {
@@ -15,13 +22,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 historyPanel.style.display = 'none';
             } else {
                 historyPanel.style.display = 'block';
-                
                 renderHistory();
             }
         });
     }
 
-    // 2. Direct close listener for the "X" button (Option 1)
+    // 2. Close button
     if (closeIconBtn && historyPanel) {
         closeIconBtn.addEventListener('click', (e) => {
             e.preventDefault();
@@ -33,71 +39,126 @@ document.addEventListener('DOMContentLoaded', () => {
     if (clearHistoryBtn) {
         clearHistoryBtn.addEventListener('click', (e) => {
             e.preventDefault();
-            if (confirm("Sei sicuro di voler cancellare tutta la cronologia?")) {
-                localStorage.removeItem('oculus_search_history');
+            if (confirm('Are you sure you want to delete the whole search history?')) {
+                localStorage.removeItem(STORAGE_KEY);
                 renderHistory();
             }
         });
     }
 
     // 4. Capture successful searches from cards-manager.js
-    document.addEventListener('searchCompleted', (e) => {
-        const { image, results } = e.detail;
-        saveSearchToHistory(image, results);
+    document.addEventListener('searchCompleted', async (e) => {
+        const { image, imagePath, results } = e.detail;
+        try {
+            const thumbnail = await createThumbnail(image);
+            saveSearchToHistory(thumbnail, imagePath, results);
+        } catch (error) {
+            console.error('Could not save search to history:', error);
+        }
     });
 
-    // Save logic
-    function saveSearchToHistory(dataUrl, results) {
-        const history = JSON.parse(localStorage.getItem('oculus_search_history')) || [];
-        
-        const newEntry = {
+    function loadHistory() {
+        try {
+            return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        } catch {
+            return [];
+        }
+    }
+
+    // localStorage only holds about 5 MB, so we store a small JPEG thumbnail
+    // instead of the full image (a single photo can be several MB in base64)
+    function createThumbnail(dataUrl) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => {
+                const scale = Math.min(1, THUMBNAIL_SIZE / Math.max(img.width, img.height));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                resolve(canvas.toDataURL('image/jpeg', 0.7));
+            };
+            img.onerror = () => reject(new Error('Could not load image for thumbnail'));
+            img.src = dataUrl;
+        });
+    }
+
+    function saveSearchToHistory(thumbnail, imagePath, results) {
+        const history = loadHistory();
+
+        history.unshift({
             id: Date.now(),
-            timestamp: new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }),
-            image: dataUrl, 
-            results: results 
-        };
+            timestamp: new Date().toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }),
+            image: thumbnail,
+            imagePath: imagePath, // lets the street finder work on restored searches
+            results: results
+        });
+        history.length = Math.min(history.length, MAX_ENTRIES);
 
-        history.unshift(newEntry);
-        if (history.length > 20) history.pop(); // Max limit
+        // If storage is still full, drop the oldest entries until it fits
+        while (history.length > 0) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+                break;
+            } catch (error) {
+                if (error.name !== 'QuotaExceededError') throw error;
+                history.pop();
+            }
+        }
 
-        localStorage.setItem('oculus_search_history', JSON.stringify(history));
         renderHistory();
     }
 
-    // Render list items dynamically
+    // Render list items dynamically (with textContent, never innerHTML,
+    // because the location names come from the AI model)
     function renderHistory() {
         if (!historyList) return;
-        historyList.innerHTML = '';
+        historyList.replaceChildren();
 
-        const history = JSON.parse(localStorage.getItem('oculus_search_history')) || [];
+        const history = loadHistory();
 
         if (history.length === 0) {
-            historyList.innerHTML = `<p style="text-align:center; color:#777; margin-top:30px; font-size:14px;">Nessuna ricerca recente</p>`;
+            const empty = document.createElement('p');
+            empty.className = 'history-empty';
+            empty.textContent = 'No recent searches';
+            historyList.appendChild(empty);
             return;
         }
 
         history.forEach(item => {
             const historyItem = document.createElement('div');
             historyItem.className = 'history-item';
-            historyItem.style = 'display:flex; gap:12px; padding:12px; border-bottom:1px solid #2e2e2e; cursor:pointer; align-items:center;';
-            
-            const primaryMatch = item.results.initial_estimates.candidates[0];
-            const matchName = primaryMatch ? (primaryMatch.city || primaryMatch.region || primaryMatch.country || 'Match') : 'Unknown';
 
-            historyItem.innerHTML = `
-                <img src="${item.image}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px; border:1px solid #3e3e3e;" />
-                <div style="flex-grow: 1;">
-                    <p style="margin:0; font-size:11px; color:#777;">${item.timestamp}</p>
-                    <p style="margin:2px 0 0 0; font-weight:600; font-size:13px; color:#eee;">${matchName}</p>
-                </div>
-            `;
+            const primaryMatch = item.results.initial_estimates.candidates[0];
+            const matchName = primaryMatch
+                ? (primaryMatch.city || primaryMatch.admin_area || primaryMatch.country || 'Match')
+                : 'Unknown';
+
+            const thumb = document.createElement('img');
+            thumb.className = 'history-thumb';
+            thumb.src = item.image;
+            thumb.alt = '';
+
+            const text = document.createElement('div');
+            text.className = 'history-text';
+
+            const date = document.createElement('p');
+            date.className = 'history-date';
+            date.textContent = item.timestamp;
+
+            const name = document.createElement('p');
+            name.className = 'history-name';
+            name.textContent = matchName;
+
+            text.append(date, name);
+            historyItem.append(thumb, text);
 
             // Broadcast restore session event when clicked
             historyItem.addEventListener('click', () => {
                 if (historyPanel) historyPanel.style.display = 'none';
-                
+
                 document.dispatchEvent(new CustomEvent('restoreSession', {
-                    detail: { image: item.image, results: item.results }
+                    detail: { image: item.image, imagePath: item.imagePath, results: item.results }
                 }));
             });
 

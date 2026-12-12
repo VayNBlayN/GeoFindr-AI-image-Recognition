@@ -179,7 +179,7 @@ Return ONLY valid JSON matching this schema (no extra text, no markdown code fen
             options={"temperature": 0.3}
         )
     except Exception as e:
-        # FIX: was print(...) -> polluted stdout, breaking the final JSON.parse in main.js
+        # Logs go to stderr: stdout is reserved for the final JSON read by main.js
         print("Error calling Ollama (vision step):", e, file=sys.stderr)
         return None
 
@@ -190,7 +190,6 @@ Return ONLY valid JSON matching this schema (no extra text, no markdown code fen
         print(f"[geofindrr] Vision step OK — got {len(result.top_5)} candidates.", file=sys.stderr)
         return result
     except Exception as e:
-        # FIX: routed to stderr, same reason as above
         print("JSON parsing error (vision step):", e, file=sys.stderr)
         print("Raw response:", raw_content, file=sys.stderr)
         return None
@@ -241,7 +240,6 @@ Return ONLY valid JSON matching this schema (no extra text, no markdown code fen
             options={"temperature": 0.2}
         )
     except Exception as e:
-        # FIX: was print(...) -> polluted stdout
         print("Error calling Ollama (refinement step):", e, file=sys.stderr)
         return None
 
@@ -252,7 +250,6 @@ Return ONLY valid JSON matching this schema (no extra text, no markdown code fen
         print(f"[geofindrr] Refinement OK — best guess: {result.best_city}, {result.best_country}.", file=sys.stderr)
         return result
     except Exception as e:
-        # FIX: routed to stderr, same reason as above
         print("JSON parsing error (refinement step):", e, file=sys.stderr)
         print("Raw response:", raw_content, file=sys.stderr)
         return None

@@ -15,9 +15,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const newSearchBtn = document.getElementById('new-search-btn');
 
     let selectedImagePath = null;
-    let activeImageDataUrl = null; 
+    let activeImageDataUrl = null;
 
     if (!fileBtn || !resultsDiv) return;
+
+    function getFileName(imgPath) {
+        return imgPath.split(/[\\/]/).pop();
+    }
+
+    // Goes back to the "image chosen" dialog after a failed search
+    function showSearchError(message) {
+        if (msgWrapper) msgWrapper.style.display = 'none';
+        if (choosenFileDialogueWindow) choosenFileDialogueWindow.style.display = 'flex';
+        alert('Analysis error: ' + message);
+    }
 
     // Handle Upload
     fileBtn.addEventListener('click', async (e) => {
@@ -28,9 +39,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const { path: imgPath, dataUrl } = selection;
             selectedImagePath = imgPath;
-            activeImageDataUrl = dataUrl; 
+            activeImageDataUrl = dataUrl;
 
-            const fileName = imgPath.split(/[\\/]/).pop();
+            const fileName = getFileName(imgPath);
 
             if (fileDialogueWindow) fileDialogueWindow.style.display = 'none';
             if (choosenFileDialogueWindow) choosenFileDialogueWindow.style.display = 'flex';
@@ -38,12 +49,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (imagePrevFirst) imagePrevFirst.src = dataUrl;
             if (imagePrevSecond) imagePrevSecond.src = dataUrl;
-            if (imgNameFirst) imgNameFirst.innerText = fileName;
-            if (imgNameSecond) imgNameSecond.innerText = fileName;
+            if (imgNameFirst) imgNameFirst.textContent = fileName;
+            if (imgNameSecond) imgNameSecond.textContent = fileName;
 
             document.dispatchEvent(new CustomEvent('imageSelected', { detail: { imgPath } }));
         } catch (error) {
-            console.error("File selection failed:", error);
+            console.error('File selection failed:', error);
         }
     });
 
@@ -54,63 +65,79 @@ document.addEventListener('DOMContentLoaded', () => {
             const activeMode = window.selectedAIMode;
 
             if (!selectedImagePath) {
-                alert("Please upload an image first.");
+                alert('Please upload an image first.');
                 return;
             }
-            if (activeMode !== "region") {
-                alert("Selected mode is currently under development. Choose 'Region finder'!");
+            if (activeMode !== 'region') {
+                alert("This mode is still under development. Choose 'Region finder'!");
                 return;
             }
+
+            if (choosenFileDialogueWindow) choosenFileDialogueWindow.style.display = 'none';
+            if (msgWrapper) msgWrapper.style.display = 'flex';
 
             try {
-                if (choosenFileDialogueWindow) choosenFileDialogueWindow.style.display = 'none';
-                if (msgWrapper) msgWrapper.style.display = 'flex';
-
                 const data = await window.api.runGeoFindr(selectedImagePath);
 
                 if (data.error) {
-                    alert("Analysis Error: " + data.error);
-                    if (msgWrapper) msgWrapper.style.display = 'none';
-                    if (choosenFileDialogueWindow) choosenFileDialogueWindow.style.display = 'flex';
+                    showSearchError(data.error);
                     return;
                 }
 
                 if (msgWrapper) msgWrapper.style.display = 'none';
 
-                // --- BROADCAST TO HISTORY MANAGER ---
+                // Let the history manager save this search
                 document.dispatchEvent(new CustomEvent('searchCompleted', {
-                    detail: { image: activeImageDataUrl, results: data }
+                    detail: { image: activeImageDataUrl, imagePath: selectedImagePath, results: data }
                 }));
 
                 populateResultsList(data, selectedImagePath);
                 resultsDiv.style.display = 'block';
 
             } catch (error) {
-                console.error("Backend integration error:", error);
-                if (msgWrapper) msgWrapper.style.display = 'none';
+                console.error('Backend integration error:', error);
+                showSearchError('unexpected error, check the console for details.');
             }
         });
     }
 
+    // Creates <p><strong>label</strong> value</p> without using innerHTML,
+    // because the values come from the AI model and must be treated as text
+    function createInfoLine(className, label, value) {
+        const p = document.createElement('p');
+        p.className = className;
+        const strong = document.createElement('strong');
+        strong.textContent = label;
+        p.append(strong, ' ' + value);
+        return p;
+    }
+
     // Render results cards
-    // ADDED: accepts imagePath so it can be forwarded in the
-    // candidateCardRendered event below (null for restored sessions,
-    // since those only have base64 image data, not a real file path).
     function populateResultsList(data, imagePath) {
         if (!listContainer) return;
-        listContainer.innerHTML = '';
+        listContainer.replaceChildren();
 
         data.initial_estimates.candidates.forEach((candidate, index) => {
             const card = document.createElement('div');
             card.className = 'candidate-card';
-            card.innerHTML = `
-                <div class="card-number">${index + 1}</div>
-                <div class="card-details">
-                    <p class="candidate-similarity"><strong>Match: </strong> ${(candidate.probability * 100).toFixed(1)}%</p>
-                    <p class="candidate-city"><strong>Location:</strong> ${candidate.city || 'Unknown'}</p>
-                    <p class="candidate-region"><strong>Region/Country:</strong> ${candidate.region || candidate.country || 'Unknown'}</p>
-                </div>
-            `;
+
+            const number = document.createElement('div');
+            number.className = 'card-number';
+            number.textContent = index + 1;
+
+            const regionAndCountry = [candidate.admin_area, candidate.country]
+                .filter(Boolean)
+                .join(', ') || 'Unknown';
+
+            const details = document.createElement('div');
+            details.className = 'card-details';
+            details.append(
+                createInfoLine('candidate-similarity', 'Match:', `${(candidate.probability * 100).toFixed(1)}%`),
+                createInfoLine('candidate-city', 'Location:', candidate.city || 'Unknown'),
+                createInfoLine('candidate-region', 'Region/Country:', regionAndCountry)
+            );
+
+            card.append(number, details);
 
             card.addEventListener('click', () => {
                 if (window.map) window.map.flyTo([candidate.lat, candidate.lon], 8);
@@ -118,9 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             listContainer.appendChild(card);
 
-            // ADDED: let any other script (e.g. street-pinpoint-ui.js) hook
-            // into this card without cards-manager.js needing to know
-            // anything about what that feature does.
+            // Lets other scripts (e.g. street-pinpoint-ui.js) add things to the card
             document.dispatchEvent(new CustomEvent('candidateCardRendered', {
                 detail: { card, candidate, imagePath }
             }));
@@ -138,21 +163,18 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- LISTEN FOR HISTORICAL SESSION RESTORE ---
+    // Restore a search from the history panel
     document.addEventListener('restoreSession', (e) => {
-        const { image, results } = e.detail;
+        const { image, imagePath, results } = e.detail;
 
         if (fileDialogueWindow) fileDialogueWindow.style.display = 'none';
         if (choosenFileDialogueWindow) choosenFileDialogueWindow.style.display = 'none';
 
         if (imagePrevFirst) imagePrevFirst.src = image;
-        if (imgNameFirst) imgNameFirst.innerText = "Restored Search";
+        if (imgNameFirst) imgNameFirst.textContent = imagePath ? getFileName(imagePath) : 'Restored search';
 
-        // NOTE: no real file path available for a restored session — only
-        // base64 image data — so imagePath is passed as null here. The
-        // street-pinpoint button will show "unavailable" for these cards
-        // until history entries also store the original file path.
-        populateResultsList(results, null);
+        // Older history entries have no imagePath: the street button handles that case
+        populateResultsList(results, imagePath || null);
         resultsDiv.style.display = 'block';
 
         const topMatch = results.initial_estimates.candidates[0];

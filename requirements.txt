@@ -1,0 +1,4 @@
+requests
+ollama
+pydantic>=2
+pillow

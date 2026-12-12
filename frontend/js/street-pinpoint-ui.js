@@ -1,13 +1,10 @@
 // street-pinpoint-ui.js
-// Attaches the "Pinpoint street" button to each candidate card as it's
-// created, without cards-manager.js needing to know this feature exists.
-// Listens for the 'candidateCardRendered' event that cards-manager.js
-// dispatches once per card (imagePath is null for restored history
-// sessions, since those don't retain a real file path).
+// Adds a "Pinpoint street" button to each candidate card. It listens for the
+// 'candidateCardRendered' event dispatched by cards-manager.js, so that file
+// doesn't need to know this feature exists.
 //
-// The result itself is NOT shown inline in the card — it's shown in a
-// single floating panel positioned just to the left of the #results
-// right-menu panel, so it doesn't crowd the card UI.
+// The result is shown in a single floating panel to the left of the #results
+// panel, so it doesn't crowd the cards.
 document.addEventListener('DOMContentLoaded', () => {
 
     // ==========================================
@@ -27,7 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'street-result-close-btn';
-        closeBtn.innerText = '×';
+        closeBtn.textContent = '×';
         closeBtn.addEventListener('click', () => {
             floatPanel.style.display = 'none';
         });
@@ -35,16 +32,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const content = document.createElement('div');
         content.className = 'street-result-content';
 
-        floatPanel.appendChild(closeBtn);
-        floatPanel.appendChild(content);
+        floatPanel.append(closeBtn, content);
         document.body.appendChild(floatPanel);
 
         return floatPanel;
     }
 
-    // Positions the floating panel just to the left of #results, aligned
-    // to its top — computed fresh each time so it stays correct across
-    // window resizes even though we only recalculate on click.
+    // Positions the panel just to the left of #results, aligned to its top.
+    // Computed on every click so it stays correct after a window resize.
     function positionFloatPanel(panel) {
         const resultsPanel = document.getElementById('results');
         if (!resultsPanel) return;
@@ -53,13 +48,25 @@ document.addEventListener('DOMContentLoaded', () => {
         const gap = 16;
 
         panel.style.top = `${rect.top}px`;
-        // Distance from the viewport's right edge to just left of #results
         panel.style.right = `${window.innerWidth - rect.left + gap}px`;
     }
 
-    function showFloatPanelContent(html) {
+    // Shows "label value" in the panel. Both are inserted as plain text,
+    // never as HTML, because the value can come from the AI model.
+    function showFloatPanelContent(label, value, { italic = false } = {}) {
         const panel = getFloatPanel();
-        panel.querySelector('.street-result-content').innerHTML = html;
+        const content = panel.querySelector('.street-result-content');
+
+        const p = document.createElement('p');
+        if (italic) p.style.fontStyle = 'italic';
+        if (label) {
+            const strong = document.createElement('strong');
+            strong.textContent = label;
+            p.append(strong, ' ');
+        }
+        p.append(value);
+
+        content.replaceChildren(p);
         positionFloatPanel(panel);
         panel.style.display = 'block';
     }
@@ -74,7 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const streetBtn = document.createElement('button');
         streetBtn.className = 'pinpoint-street-btn';
         streetBtn.type = 'button';
-        streetBtn.innerText = 'Pinpoint street';
+        streetBtn.textContent = 'Pinpoint street';
 
         card.appendChild(streetBtn);
 
@@ -82,34 +89,31 @@ document.addEventListener('DOMContentLoaded', () => {
             ev.stopPropagation(); // don't also trigger the card's flyTo click
 
             if (!imagePath) {
-                showFloatPanelContent('<strong>Unavailable:</strong> the original image isn\'t stored for restored searches yet.');
+                showFloatPanelContent('Unavailable:', "the original image isn't stored for this search.");
                 return;
             }
 
             streetBtn.disabled = true;
-            streetBtn.innerText = 'Searching...';
-            showFloatPanelContent('<em>Analyzing streets near this location...</em>');
+            streetBtn.textContent = 'Searching...';
+            showFloatPanelContent('', 'Analyzing streets near this location...', { italic: true });
 
             try {
                 const streetData = await window.api.findStreet(imagePath, candidate);
 
                 if (streetData.error) {
-                    showFloatPanelContent(`<strong>Error:</strong> ${streetData.error}`);
-                    return;
-                }
-
-                if (streetData.matched_known_street) {
-                    showFloatPanelContent(`<p><strong>Street:</strong> ${streetData.street_name}</p>`);
+                    showFloatPanelContent('Error:', streetData.error);
+                } else if (streetData.matched_known_street) {
+                    showFloatPanelContent('Street:', streetData.street_name);
                 } else {
-                    showFloatPanelContent('<p><strong>Street:</strong> Uncertain</p>');
+                    showFloatPanelContent('Street:', 'Uncertain');
                 }
 
             } catch (err) {
-                console.error("Street pinpoint failed:", err);
-                showFloatPanelContent('<strong>Error:</strong> street analysis failed.');
+                console.error('Street pinpoint failed:', err);
+                showFloatPanelContent('Error:', 'street analysis failed.');
             } finally {
                 streetBtn.disabled = false;
-                streetBtn.innerText = 'Pinpoint street';
+                streetBtn.textContent = 'Pinpoint street';
             }
         });
     });

@@ -52,7 +52,7 @@ def get_real_streets_near(lat: float, lon: float, radius_m: int = SEARCH_RADIUS_
             OVERPASS_URL,
             data={"data": query},
             headers={
-                "User-Agent": "Oculus-GeoFindr/1.0 (street lookup tool)",
+                "User-Agent": "GeoFindr/1.0 (street lookup tool)",
                 "Accept": "application/json"
             },
             timeout=30
