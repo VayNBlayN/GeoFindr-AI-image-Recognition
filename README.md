@@ -1,4 +1,3 @@
-# GeoFindr-AI-image-Recognition
 # GeoFindr — AI Image Geolocation
 
 **GeoFindr** is a desktop app that guesses **where in the world a photo was taken**.
