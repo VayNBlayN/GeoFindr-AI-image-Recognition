@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Oculus</title>
+    <link rel="stylesheet" href="frontend/css/style.css">
+    <!-- Leaflet (map)-->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+</head>
+<body>
+    <!-- Map Background-->
+     <div id="map"></div>
+
+    <!-- Left Navigation Menu -->
+    <div class="left-menu" id="left_menu">
+        <ul>
+            <li><a href="#" class="active" id="search-icon-btn"><img src="frontend/assets/textures/search_icon.svg"></a></li>
+            <li><a href="#" id="history-tab-btn"><img src="frontend/assets/textures/search_history_icon.svg"></a></li>
+            <li><a href="#"><img src="frontend/assets/textures/folder-open-icon.svg"></a></li>
+        </ul>
+    </div>
+
+    <!-- Right Navigation Menu -->
+    <div class="right-menu" id="results">
+        <div class="image-prev">
+            <img src="" alt="selected image preview" id="selected-image-prev-first" width="130px">
+            <p id="img-name-first" class="img-name"></p>
+        </div>
+       <div id="results-section" >
+            <button id="new-search-btn" class="new-search-btn">
+                <img src="frontend/assets/textures/refresh-icon.svg" alt=""> Nuova Ricerca
+            </button>  
+            <p>5 results</p>
+            <div id="candidatesList" class="candidates-container">
+                <!-- here the js spawns the cards-->
+            </div>                   
+       </div> 
+    </div>
+
+    <!-- Search history panel-->
+    <div class="search-history-container" id="history-panel">
+        <div class="search-history-controls">
+            <button id="clear-history-btn" class="clear-history-btn"><img src="frontend/assets/textures/trashbin-icon.svg" alt="clear history" width="30px"></button>
+            <button id="close-history-btn" class="close-history-btn"><img src="frontend/assets/textures/close-icon.svg" alt="close" width="30px"></button>
+        </div>
+        <div id="history-list">
+
+        </div>
+    </div>
+
+    <!-- File dialogue -->
+    <div class="file-dialog" id="file-dialogue">
+        <div class="drag-and-drop-area">
+            <h2 class="title1"><span class="highlight">Upload photos to <br> begin your search</span></h2>
+            <img src="frontend/assets/textures/image_icon.svg" alt="" width="50px">
+            <h2 class="title2">Drag and drop photos<br>from your device<br><br>___or___<br></h2>
+            <button type="button" id="select_file_btn">Select files</button>
+        </div>
+    </div>
+
+    <!-- Chosen image dialogue -->
+    <div class="choosen-img-dialog" id="choosen-file-dialogue">
+        <div class="dialog-wrapper" id="dialogue-wrapper">
+            <div class="search-method-wrapper">
+                <button id="select-mode-btn" class="method-wrapper-btn"> 
+                    <img src="frontend/assets/textures/mix-icon.svg" alt="" id="current-mode-icon" class="select-mode-icon dashed-border">
+                    <span id="current-mode-label">Select AI mode</span>
+                    <img src="frontend/assets/textures/arrow-down-icon.svg" alt="">
+                </button>
+                <div class="search-method" id="mode-options">
+                    <ul>
+                        <li><a href="#" data-mode="region"><img src="frontend/assets/textures/globe-colored-icon.svg" alt="" class="options-icon">Region finder</a></li>
+                        <li><a href="#" data-mode="street"><img src="frontend/assets/textures/loaction-road-colored-icon.svg" alt="" class="options-icon">Street finder</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="image-prev">
+                <img src="" alt="selected image preview" id="selected-image-prev-second" width="100px">
+                <p id="img-name-second" class="img-name"></p>
+            </div>
+            <div class="start-search-wrapper">
+                <button type="button" id="start-search-btn" class="action-btn">Start Search →</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Analyzing message-->
+    <div class="loading-msg" id="msg-wrapper">
+        <div class="loading-circle">Analyzing...</div>
+    </div>
+
+    <!-- Leaflet (map)-->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- App Scripts -->
+    <script type="module" src="frontend/js/ai-mode-selector.js"></script>
+    <script type="module" src="frontend/js/globe.js"></script>
+    <script type="module" src="frontend/js/cards-manager.js"></script>
+    <script type="module" src="frontend/js/history-manager.js"></script>
+    <script type="module" src="frontend/js/search-icon-manager.js"></script>
+    <script type="module" src="frontend/js/street-pinpoint-ui.js"></script>
+</body>
+</html>
